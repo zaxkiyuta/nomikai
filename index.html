@@ -155,6 +155,24 @@ details.help li{margin-bottom:6px;}
 .evt-sum{font-size:13px;color:var(--sub);}
 .evt-sum b{color:var(--ink);font-size:15px;}
 .pill{display:inline-block;background:var(--chip);border-radius:16px;padding:3px 10px;font-size:12px;font-weight:700;margin:2px 3px 2px 0;}
+
+/* cancel / tools / import / sync */
+.member.cancelled{opacity:.5;}
+.member.cancelled .m-name{text-decoration:line-through;color:var(--sub);}
+.tag-cancel{background:#e9e5df;color:#8a7c6a;}
+.m-cancel{border:1.5px solid var(--line);background:#fff;color:var(--sub);border-radius:8px;padding:7px 9px;font-size:12.5px;font-weight:700;cursor:pointer;flex:none;}
+.m-cancel.on{background:#fbe9e2;border-color:#f0c4b3;color:var(--warn);}
+.tool-row{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;}
+.tool-row button{border:1.5px solid var(--line);background:#fff;color:var(--brand);border-radius:20px;padding:8px 12px;font-size:12.5px;font-weight:700;cursor:pointer;}
+.tool-row button:active{background:var(--chip);}
+.imp-area textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px;font-size:14px;font-weight:600;min-height:92px;outline:none;font-family:inherit;resize:vertical;margin-top:8px;color:var(--ink);background:#fff;}
+.imp-area textarea:focus{border-color:var(--accent);}
+.ocr-prog{font-size:12px;color:var(--sub);font-weight:700;margin-top:7px;min-height:1px;}
+.sync-row{display:flex;gap:7px;align-items:center;margin-bottom:8px;flex-wrap:wrap;}
+.sync-row input[type=text]{flex:1;min-width:150px;border:1.5px solid var(--line);border-radius:9px;padding:10px 11px;font-size:15px;font-weight:600;outline:none;color:var(--ink);background:#fff;}
+.sync-row input:focus{border-color:var(--accent);}
+.switch{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:700;color:var(--ink);cursor:pointer;}
+.switch input{width:18px;height:18px;}
 </style>
 </head>
 <body>
@@ -287,11 +305,33 @@ details.help li{margin-bottom:6px;}
       <button data-quick="split">＋ 先輩(割り勘)</button>
       <button data-quick="kanji">＋ 幹事(少なめ)</button>
     </div>
+    <div class="tool-row">
+      <button id="sortYearBtn">⬆ 年目順に並べ替え（上が先輩）</button>
+    </div>
+    <details class="help" style="margin-top:8px;">
+      <summary>▶ 一覧から参加者を取り込む（貼り付け / スクショ）</summary>
+      <div class="body imp-area">
+        LINEなどの名前一覧を貼り付けて「登録」。1行に1人（「、」「・」区切りもOK）。
+        <textarea id="impText" placeholder="例）&#10;田中 太郎&#10;佐藤 花子&#10;鈴木 一郎"></textarea>
+        <div class="tool-row">
+          <button id="ocrBtn">📷 スクショから読み取る（ベータ）</button>
+          <label class="switch"><input type="checkbox" id="impReplace"> 既存を置き換える</label>
+        </div>
+        <div class="ocr-prog" id="ocrProg"></div>
+        <input type="file" id="ocrFile" accept="image/*" style="display:none;">
+        <button class="btn btn-main" id="impBtn" style="margin-top:8px;">この一覧を登録</button>
+        <div class="small">スクショ読み取りは日本語名の精度が不安定です。読み取り後に上の欄で手直ししてから登録してください（初回は文字認識データの読込に少し時間がかかります・オフライン不可）。</div>
+      </div>
+    </details>
     <button class="btn btn-main" id="applyTierBtn" style="margin-top:12px;">年目で一括傾斜配分</button>
     <details class="help" style="margin-top:8px;">
       <summary>▶ 年目→負担の対応表（初期値・編集可）</summary>
       <div class="body">
         各メンバーの「年目」を選んでから上のボタンを押すと、この表に沿って一括で無料/定額/割り勘が入ります。年目が未設定の人はそのまま。
+        <div class="tool-row">
+          <button id="presetJuniorBtn">若手は定額(1000/2000/3000)・先輩で勾配</button>
+          <button id="presetResetBtn">初期値に戻す</button>
+        </div>
         <div id="tierMapBody" style="margin-top:10px;"></div>
       </div>
     </details>
@@ -299,6 +339,21 @@ details.help li{margin-bottom:6px;}
       区分：<b>無料</b>=0円 ／ <b>定額</b>=決まった額 ／ <b>割り勘</b>=残りを倍率で頭割り。<br>
       無料と定額を差し引いた残りを、割り勘メンバーで負担します。この画面の金額は幹事だけが見ます。
     </div>
+  </div>
+
+  <div class="card">
+    <h2>端末間の同期（Mac ⇄ スマホ）</h2>
+    <div class="sync-row">
+      <input type="text" id="syncKey" placeholder="同期あいことば（例）tanaka-2026" inputmode="text" autocapitalize="off" autocorrect="off">
+    </div>
+    <div class="small" style="margin-top:0;">Macとスマホで<b>同じあいことば</b>と<b>同じ集計サーバーURL（出欠タブで設定）</b>にすると、会費データ・履歴が共有されます。</div>
+    <label class="switch" style="margin-top:11px;"><input type="checkbox" id="autoSync"> 自動で同期する（変更を保存・起動時に取得）</label>
+    <div class="btn-row">
+      <button class="btn btn-ghost" id="syncUpBtn">クラウドへ保存</button>
+      <button class="btn btn-ghost" id="syncDownBtn">クラウドから取得</button>
+    </div>
+    <div class="small" id="syncStat"></div>
+    <div class="small">※同期を使うには、出欠タブ「集計サーバーの設定方法」のコードを<b>最新版に貼り替えて再デプロイ</b>してください（sync対応が必要）。</div>
   </div>
 
   <div class="card result">
@@ -369,6 +424,8 @@ const LS_STATE = 'kaihi_state_v1';
 const LS_HIST  = 'kaihi_history_v1';
 const LS_EVENT = 'kaihi_event_v2';   // 現在編集中の会
 const LS_GAS   = 'kaihi_gas_v1';     // 集計サーバーURL(既定)
+const LS_SYNCKEY  = 'kaihi_synckey_v1';  // 端末間同期のあいことば
+const LS_AUTOSYNC = 'kaihi_autosync_v1'; // 自動同期ON/OFF
 
 // ================= 参加者モード判定 =================
 (function(){
@@ -455,8 +512,8 @@ function defaultTierMap(){ return {
 }; }
 
 let state = { total:'', unit:1000, members:[], tierMap:defaultTierMap() };
-function mkMember(over={}){ return Object.assign({ id:uid(), name:'', type:'split', weight:1, fixed:1000, year:'' }, over); }
-function saveState(){ try{ localStorage.setItem(LS_STATE, JSON.stringify(state)); }catch(e){} }
+function mkMember(over={}){ return Object.assign({ id:uid(), name:'', type:'split', weight:1, fixed:1000, year:'', cancelled:false }, over); }
+function saveState(){ try{ localStorage.setItem(LS_STATE, JSON.stringify(state)); }catch(e){} scheduleAutoUpload(); }
 function loadState(){
   try{ const s=JSON.parse(localStorage.getItem(LS_STATE)); if(s&&s.members) state=s; }catch(e){}
   if(!state.tierMap) state.tierMap = defaultTierMap();
@@ -469,8 +526,10 @@ function setHist(h){ try{ localStorage.setItem(LS_HIST, JSON.stringify(h)); }cat
 function calc(){
   const total = Math.max(0, parseInt(state.total,10)||0);
   const unit  = state.unit;
-  let fixedSum=0, weightSum=0;
+  let fixedSum=0, weightSum=0, count=0;
   state.members.forEach(m=>{
+    if(m.cancelled) return;
+    count++;
     if(m.type==='free') return;
     if(m.type==='fixed') fixedSum += Math.max(0, parseInt(m.fixed,10)||0);
     else weightSum += Math.max(0, parseFloat(m.weight)||0);
@@ -480,11 +539,12 @@ function calc(){
   let collect=0; const amounts={};
   state.members.forEach(m=>{
     let a=0;
+    if(m.cancelled){ amounts[m.id]=0; return; }
     if(m.type==='fixed') a=Math.max(0, parseInt(m.fixed,10)||0);
     else if(m.type==='split') a=ceilTo(base*(Math.max(0,parseFloat(m.weight)||0)), unit);
     amounts[m.id]=a; collect+=a;
   });
-  return { total, fixedSum, weightSum, remain, base, collect, pool: collect-total, amounts };
+  return { total, fixedSum, weightSum, remain, base, collect, count, pool: collect-total, amounts };
 }
 const typeLabel=t=>t==='free'?'無料':t==='fixed'?'定額':'割り勘';
 const tagClass=t=>t==='free'?'tag-free':t==='fixed'?'tag-fixed':'tag-split';
@@ -492,10 +552,13 @@ const tagClass=t=>t==='free'?'tag-free':t==='fixed'?'tag-fixed':'tag-split';
 function renderMembers(r){
   const box=$('#members'); box.innerHTML='';
   state.members.forEach(m=>{
-    const el=document.createElement('div'); el.className='member';
+    const el=document.createElement('div'); el.className='member'+(m.cancelled?' cancelled':'');
     let extra='';
     if(m.type==='fixed') extra=`<div class="m-extra">¥<input type="number" inputmode="numeric" class="mFixed" value="${m.fixed}"></div>`;
     else if(m.type==='split') extra=`<div class="m-extra">倍率<input type="number" inputmode="decimal" step="0.5" class="mWeight" value="${m.weight}"></div>`;
+    const tag = m.cancelled
+      ? `<span class="m-tag tag-cancel">キャンセル</span>`
+      : `<span class="m-tag ${tagClass(m.type)}">${typeLabel(m.type)}</span>`;
     el.innerHTML=`
       <div class="m-top">
         <input class="m-name" placeholder="なまえ" value="${esc(m.name)}">
@@ -512,11 +575,13 @@ function renderMembers(r){
           <option value="fixed" ${m.type==='fixed'?'selected':''}>定額</option>
           <option value="free"  ${m.type==='free' ?'selected':''}>無料</option>
         </select>${extra}
-        <span class="m-tag ${tagClass(m.type)}">${typeLabel(m.type)}</span>
+        <button class="m-cancel ${m.cancelled?'on':''}" title="直前キャンセル">${m.cancelled?'復帰':'欠席'}</button>
+        ${tag}
       </div>`;
     el.querySelector('.m-name').addEventListener('input',e=>{ m.name=e.target.value; saveState(); });
     el.querySelector('.m-year').addEventListener('change',e=>{ m.year=e.target.value; saveState(); });
     el.querySelector('.m-type').addEventListener('change',e=>{ m.type=e.target.value; refresh(); });
+    el.querySelector('.m-cancel').addEventListener('click',()=>{ m.cancelled=!m.cancelled; refresh(); });
     el.querySelector('.m-del').addEventListener('click',()=>{ state.members=state.members.filter(x=>x.id!==m.id); refresh(); });
     const wf=el.querySelector('.mWeight'); if(wf) wf.addEventListener('input',e=>{ m.weight=e.target.value; refreshResultOnly(); });
     const ff=el.querySelector('.mFixed'); if(ff) ff.addEventListener('input',e=>{ m.fixed=e.target.value; refreshResultOnly(); });
@@ -531,8 +596,9 @@ function renderResult(r){
   let note='';
   if(r.total<=0) note='合計金額を入力してください。';
   else{
-    note=`合計 ${yen(r.total)}／メンバー ${state.members.length}人`;
-    if(state.members.some(m=>m.type==='split')) note+=`　割り勘の標準1人分＝${yen(r.base)}`;
+    const cancelledN=state.members.filter(m=>m.cancelled).length;
+    note=`合計 ${yen(r.total)}／参加 ${r.count}人`+(cancelledN?`（キャンセル ${cancelledN}人）`:'');
+    if(state.members.some(m=>m.type==='split'&&!m.cancelled)) note+=`　割り勘の標準1人分＝${yen(r.base)}`;
   }
   $('#rNote').textContent=note;
   let w='';
@@ -587,6 +653,72 @@ function applyTiers(){
 }
 $('#applyTierBtn').addEventListener('click',applyTiers);
 
+// ---------- 年目順ソート ----------
+$('#sortYearBtn').addEventListener('click',()=>{
+  state.members.sort((a,b)=> YEARS.indexOf(b.year) - YEARS.indexOf(a.year)); // 先輩(index大)を上に、未設定は下
+  refresh(); toast('年目順に並べ替えました（上が先輩）');
+});
+
+// ---------- プリセット（若手定額・先輩勾配 / 初期値） ----------
+$('#presetJuniorBtn').addEventListener('click',()=>{
+  state.tierMap = {
+    '1':{type:'fixed',fixed:1000}, '2':{type:'fixed',fixed:2000}, '3':{type:'fixed',fixed:3000},
+    '4':{type:'split',weight:1.0}, '5':{type:'split',weight:1.2}, '6-10':{type:'split',weight:1.5},
+    '11-15':{type:'split',weight:1.8}, '16-20':{type:'split',weight:2.2}, '21-30':{type:'split',weight:2.6}, '31-40':{type:'split',weight:3.0}
+  };
+  saveState(); renderTierMap(); toast('プリセット設定：若手は定額、先輩だけで勾配');
+});
+$('#presetResetBtn').addEventListener('click',()=>{ state.tierMap=defaultTierMap(); saveState(); renderTierMap(); toast('対応表を初期値に戻しました'); });
+
+// ---------- 一覧から参加者を取り込む（テキスト / OCR） ----------
+function parseNames(text){
+  return String(text||'').split(/[\n\r]+/)
+    .flatMap(line=>line.split(/[、,・･\t]+/))
+    .map(s=>s.replace(/^[\s\-・•·*·。\.]+/,'').replace(/[\s　]+$/,'').trim())
+    .filter(s=>s && s.length<=20 && !/^https?:/i.test(s));
+}
+$('#impBtn').addEventListener('click',()=>{
+  const names=parseNames($('#impText').value);
+  if(!names.length){ toast('名前が見つかりません。1行に1人で貼り付けてください'); return; }
+  const added=names.map(n=>mkMember({name:n,type:'split',weight:1}));
+  if($('#impReplace').checked) state.members=added;
+  else state.members=state.members.concat(added);
+  $('#impText').value=''; $('#ocrProg').textContent=''; refresh(); focusLastMember();
+  toast(names.length+'人を登録しました');
+});
+let tesseractLoading=null;
+function loadTesseract(){
+  if(window.Tesseract) return Promise.resolve();
+  if(tesseractLoading) return tesseractLoading;
+  tesseractLoading=new Promise((res,rej)=>{
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.onload=()=>res(); s.onerror=()=>rej(new Error('load failed'));
+    document.head.appendChild(s);
+  });
+  return tesseractLoading;
+}
+$('#ocrBtn').addEventListener('click',()=>$('#ocrFile').click());
+$('#ocrFile').addEventListener('change',async e=>{
+  const file=e.target.files&&e.target.files[0]; if(!file) return;
+  const prog=$('#ocrProg');
+  prog.textContent='読み取りの準備中…（初回はデータ取得に時間がかかります）';
+  try{
+    await loadTesseract();
+    prog.textContent='画像を解析中… 0%';
+    const {data}=await window.Tesseract.recognize(file,'jpn',{ logger:m=>{
+      if(m.status==='recognizing text') prog.textContent='画像を解析中… '+Math.round((m.progress||0)*100)+'%';
+    }});
+    const text=((data&&data.text)||'').replace(/[ \t]+/g,' ').trim();
+    if(text){
+      const cur=$('#impText').value.trim();
+      $('#impText').value=(cur?cur+'\n':'')+text;
+      prog.textContent='読み取り完了。上の欄で名前だけに手直しして「登録」を押してください。';
+    } else prog.textContent='文字を読み取れませんでした。別のスクショでお試しください。';
+  }catch(err){ prog.textContent='読み取りに失敗しました（通信環境をご確認ください。オフラインでは使えません）。'; }
+  finally{ e.target.value=''; }
+});
+
 $('#total').addEventListener('input',e=>{ state.total=e.target.value; refreshResultOnly(); });
 $$('#unitSeg button').forEach(b=>b.addEventListener('click',()=>{
   $$('#unitSeg button').forEach(x=>x.classList.remove('on')); b.classList.add('on');
@@ -616,7 +748,7 @@ $('#saveBtn').addEventListener('click',()=>{
   const h=getHist();
   h.unshift({ id:Date.now(), name:name||def, date:new Date().toISOString(),
     total:r.total, unit:state.unit, collect:r.collect, pool:r.pool,
-    members:state.members.map(m=>({name:m.name||'(名なし)',type:m.type,weight:m.weight,fixed:m.fixed,amount:r.amounts[m.id]||0})) });
+    members:state.members.filter(m=>!m.cancelled).map(m=>({name:m.name||'(名なし)',type:m.type,weight:m.weight,fixed:m.fixed,amount:r.amounts[m.id]||0})) });
   setHist(h); renderHist(); toast('保存しました 🍻');
 });
 
@@ -777,6 +909,58 @@ $('#toCalcBtn').addEventListener('click',()=>{
   refresh(); switchTab('calc'); toast(attendees.length+'人を会費へ入れました');
 });
 
+// ---------- 端末間の同期（Google Apps Script 経由） ----------
+function syncEndpoint(){ return (localStorage.getItem(LS_GAS)||'').trim(); }
+function getSyncKey(){ const el=$('#syncKey'); return el ? el.value.trim() : ''; }
+function syncReady(silent){
+  const ep=syncEndpoint(), key=getSyncKey();
+  if(!ep){ if(!silent) toast('先に出欠タブで集計サーバーURLを設定してください'); return null; }
+  if(!key){ if(!silent){ toast('同期あいことばを入力してください'); const el=$('#syncKey'); if(el) el.focus(); } return null; }
+  return {ep,key};
+}
+async function syncUpload(silent){
+  const r=syncReady(silent); if(!r) return;
+  try{
+    await fetch(r.ep, { method:'POST', body: JSON.stringify({
+      action:'saveState', key:r.key, payload:{ state:state, history:getHist(), savedAt:Date.now() }
+    })});
+    if(!silent) toast('クラウドへ保存しました');
+    const st=$('#syncStat'); if(st) st.textContent='最終アップロード：'+new Date().toLocaleString('ja-JP');
+  }catch(e){ if(!silent) toast('保存できませんでした。URL・通信環境をご確認ください'); }
+}
+async function syncDownload(silent){
+  const r=syncReady(silent); if(!r) return;
+  try{
+    const res=await fetch(r.ep+'?syncKey='+encodeURIComponent(r.key)+'&_='+Date.now());
+    const data=await res.json();
+    if(!data||!data.payload){ if(!silent) toast('クラウドにデータがありません'); return; }
+    if(!silent && !confirm('クラウドの内容でこの端末を更新します。よろしいですか？')) return;
+    const p=data.payload;
+    if(p.state&&Array.isArray(p.state.members)){
+      state=p.state;
+      if(!state.tierMap) state.tierMap=defaultTierMap();
+      YEARS.forEach(y=>{ if(!state.tierMap[y]) state.tierMap[y]=defaultTierMap()[y]; });
+      state.members.forEach(m=>{ if(m.cancelled===undefined) m.cancelled=false; });
+    }
+    if(Array.isArray(p.history)) setHist(p.history);
+    $('#total').value=state.total||'';
+    $$('#unitSeg button').forEach(x=>x.classList.toggle('on', parseInt(x.dataset.unit,10)===state.unit));
+    renderTierMap(); refresh(); renderHist();
+    if(!silent) toast('クラウドから取得しました');
+    const st=$('#syncStat'); if(st) st.textContent='最終取得：'+new Date().toLocaleString('ja-JP');
+  }catch(e){ if(!silent) toast('取得できませんでした。URL・通信環境をご確認ください'); }
+}
+let autoUpT;
+function scheduleAutoUpload(){
+  const el=$('#autoSync'); if(!el||!el.checked) return;
+  if(!syncEndpoint()||!getSyncKey()) return;
+  clearTimeout(autoUpT); autoUpT=setTimeout(()=>syncUpload(true), 1600);
+}
+if($('#syncUpBtn'))   $('#syncUpBtn').addEventListener('click',()=>syncUpload(false));
+if($('#syncDownBtn')) $('#syncDownBtn').addEventListener('click',()=>syncDownload(false));
+if($('#syncKey'))     $('#syncKey').addEventListener('input',()=>localStorage.setItem(LS_SYNCKEY,getSyncKey()));
+if($('#autoSync'))    $('#autoSync').addEventListener('change',e=>{ localStorage.setItem(LS_AUTOSYNC, e.target.checked?'1':''); if(e.target.checked) syncUpload(true); });
+
 // ---------- タブ ----------
 function switchTab(t){
   $$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
@@ -795,12 +979,17 @@ async function copyText(text,msg){
 }
 
 // GASコード（設定方法内）
-const GAS_CODE = `// 飲み会 出欠あつめ 用スクリプト（このまま貼り付けてデプロイ）
+const GAS_CODE = `// 飲み会 出欠あつめ＆会費同期 用スクリプト（このまま貼り付けてデプロイ）
 function doPost(e){
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try{
     var b = JSON.parse(e.postData.contents);
+    if(b.action==='saveState'){
+      var st = stateSheet_(b.key);
+      st.getRange(1,1,1,2).setValues([[JSON.stringify(b.payload||{}), new Date()]]);
+      return json_({ok:true});
+    }
     var sh = sheetFor_(b.eventId);
     var data = sh.getDataRange().getValues();
     var row = -1;
@@ -812,6 +1001,16 @@ function doPost(e){
   } finally { lock.releaseLock(); }
 }
 function doGet(e){
+  if(e.parameter.syncKey){
+    var st = book_().getSheetByName('STATE_'+safeKey_(e.parameter.syncKey));
+    var payload = null, updatedAt = null;
+    if(st){
+      var v = st.getRange(1,1).getValue();
+      if(v){ try{ payload = JSON.parse(v); }catch(_){} }
+      updatedAt = st.getRange(1,2).getValue();
+    }
+    return json_({ok:true, payload:payload, updatedAt:updatedAt});
+  }
   var id = e.parameter.eventId;
   var out = [];
   var ss = book_();
@@ -839,6 +1038,14 @@ function sheetFor_(id){
   if(!sh){ sh = ss.insertSheet(id); sh.appendRow(['name','marks','comment','updatedAt']); }
   return sh;
 }
+function safeKey_(k){ return String(k).replace(/[^0-9A-Za-z_\\-]/g,'_').slice(0,80); }
+function stateSheet_(key){
+  var ss = book_();
+  var n = 'STATE_'+safeKey_(key);
+  var sh = ss.getSheetByName(n);
+  if(!sh){ sh = ss.insertSheet(n); }
+  return sh;
+}
 function json_(o){
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }`;
@@ -857,6 +1064,11 @@ if(!currentEvent.dates||!currentEvent.dates.length) currentEvent.dates=[{i:uid()
 fillEvtForm();
 if(currentEvent.id){ $('#shareInput').value=shareUrl(); $('#shareArea').style.display='block'; }
 renderAtt();
+
+// 同期設定の復元・起動時の取得
+$('#syncKey').value=localStorage.getItem(LS_SYNCKEY)||'';
+$('#autoSync').checked=localStorage.getItem(LS_AUTOSYNC)==='1';
+if($('#autoSync').checked) syncDownload(true);
 </script>
 </body>
 </html>
