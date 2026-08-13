@@ -166,6 +166,11 @@ details.help li{margin-bottom:6px;}
 .m-paid.on{background:#e5f2ea;border-color:#bfe0cd;color:var(--good);}
 .member.paid{border-color:#bfe0cd;background:#f4fbf6;}
 .rbox.done .v{color:var(--good);}
+.m-lock{border:1.5px solid var(--line);background:#fff;color:var(--sub);border-radius:8px;padding:6px 9px;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap;flex:none;}
+.m-lock.on{background:#eef2fb;border-color:#c3d0ec;color:#3a56a5;}
+.member.locked{border-color:#c3d0ec;}
+.m-amt-edit{width:96px;border:1.5px solid #c3d0ec;border-radius:8px;padding:6px 8px;font-size:16px;font-weight:800;color:var(--brand);text-align:right;outline:none;font-variant-numeric:tabular-nums;background:#fbfcff;}
+.m-amt-edit:focus{border-color:var(--accent);}
 .tool-row{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;}
 .tool-row button{border:1.5px solid var(--line);background:#fff;color:var(--brand);border-radius:20px;padding:8px 12px;font-size:12.5px;font-weight:700;cursor:pointer;}
 .tool-row button:active{background:var(--chip);}
@@ -314,6 +319,8 @@ details.help li{margin-bottom:6px;}
     </div>
     <div class="tool-row">
       <button id="sortYearBtn">⬆ 年目順に並べ替え（上が先輩）</button>
+      <button id="lockAllBtn">🔒 全員を今の金額で固定</button>
+      <button id="unlockAllBtn">🔓 固定を全解除</button>
     </div>
     <details class="help" style="margin-top:8px;">
       <summary>▶ 一覧から参加者を取り込む（貼り付け / スクショ）</summary>
@@ -372,6 +379,9 @@ details.help li{margin-bottom:6px;}
     </div>
     <div class="note" id="rPaidNote"></div>
     <div class="note" id="rNote">合計金額とメンバーを入力してください。</div>
+    <div class="btn-row">
+      <button class="btn btn-ghost" id="shareResBtn">📤 結果をLINEで送る</button>
+    </div>
     <div class="btn-row">
       <button class="btn btn-ghost" id="clearBtn">クリア</button>
       <button class="btn btn-main" id="saveBtn">この会を保存</button>
@@ -521,14 +531,14 @@ function defaultTierMap(){ return {
 }; }
 
 let state = { total:'', unit:1000, members:[], tierMap:defaultTierMap(), showPool:true };
-function mkMember(over={}){ return Object.assign({ id:uid(), name:'', type:'split', weight:1, fixed:1000, year:'', cancelled:false, paid:false }, over); }
+function mkMember(over={}){ return Object.assign({ id:uid(), name:'', type:'split', weight:1, fixed:1000, year:'', cancelled:false, paid:false, locked:false, lockAmt:0 }, over); }
 function saveState(){ try{ localStorage.setItem(LS_STATE, JSON.stringify(state)); }catch(e){} scheduleAutoUpload(); }
 function loadState(){
   try{ const s=JSON.parse(localStorage.getItem(LS_STATE)); if(s&&s.members) state=s; }catch(e){}
   if(!state.tierMap) state.tierMap = defaultTierMap();
   YEARS.forEach(y=>{ if(!state.tierMap[y]) state.tierMap[y]=defaultTierMap()[y]; });
   if(state.showPool===undefined) state.showPool=true;
-  state.members.forEach(m=>{ if(m.paid===undefined) m.paid=false; if(m.cancelled===undefined) m.cancelled=false; });
+  state.members.forEach(m=>{ if(m.paid===undefined) m.paid=false; if(m.cancelled===undefined) m.cancelled=false; if(m.locked===undefined) m.locked=false; if(m.lockAmt===undefined) m.lockAmt=0; });
   if(!state.members.length) state.members=[ mkMember({name:'先輩A',type:'split',weight:1}), mkMember({name:'後輩B',type:'free',year:'1'}) ];
 }
 function getHist(){ try{ return JSON.parse(localStorage.getItem(LS_HIST))||[]; }catch(e){ return []; } }
@@ -537,21 +547,23 @@ function setHist(h){ try{ localStorage.setItem(LS_HIST, JSON.stringify(h)); }cat
 function calc(){
   const total = Math.max(0, parseInt(state.total,10)||0);
   const unit  = state.unit;
-  let fixedSum=0, weightSum=0, count=0;
+  let fixedSum=0, weightSum=0, count=0, lockedSum=0;
   state.members.forEach(m=>{
     if(m.cancelled) return;
     count++;
+    if(m.locked){ lockedSum += Math.max(0, parseInt(m.lockAmt,10)||0); return; }
     if(m.type==='free') return;
     if(m.type==='fixed') fixedSum += Math.max(0, parseInt(m.fixed,10)||0);
     else weightSum += Math.max(0, parseFloat(m.weight)||0);
   });
-  const remain = total - fixedSum;
+  const remain = total - fixedSum - lockedSum;
   const base = (weightSum>0 && remain>0) ? ceilTo(remain/weightSum, unit) : 0;
   let collect=0, collected=0, dueCount=0, paidCount=0; const amounts={};
   state.members.forEach(m=>{
     let a=0;
     if(m.cancelled){ amounts[m.id]=0; return; }
-    if(m.type==='fixed') a=Math.max(0, parseInt(m.fixed,10)||0);
+    if(m.locked) a=Math.max(0, parseInt(m.lockAmt,10)||0);
+    else if(m.type==='fixed') a=Math.max(0, parseInt(m.fixed,10)||0);
     else if(m.type==='split') a=ceilTo(base*(Math.max(0,parseFloat(m.weight)||0)), unit);
     amounts[m.id]=a; collect+=a;
     if(a>0){ dueCount++; if(m.paid){ paidCount++; collected+=a; } }
@@ -565,17 +577,22 @@ const tagClass=t=>t==='free'?'tag-free':t==='fixed'?'tag-fixed':'tag-split';
 function renderMembers(r){
   const box=$('#members'); box.innerHTML='';
   state.members.forEach(m=>{
-    const el=document.createElement('div'); el.className='member'+(m.cancelled?' cancelled':'')+(m.paid&&!m.cancelled?' paid':'');
+    const el=document.createElement('div'); el.className='member'+(m.cancelled?' cancelled':'')+(m.paid&&!m.cancelled?' paid':'')+(m.locked&&!m.cancelled?' locked':'');
     let extra='';
-    if(m.type==='fixed') extra=`<div class="m-extra">¥<input type="number" inputmode="numeric" class="mFixed" value="${m.fixed}"></div>`;
+    if(m.locked) extra='';
+    else if(m.type==='fixed') extra=`<div class="m-extra">¥<input type="number" inputmode="numeric" class="mFixed" value="${m.fixed}"></div>`;
     else if(m.type==='split') extra=`<div class="m-extra">倍率<input type="number" inputmode="decimal" step="0.5" class="mWeight" value="${m.weight}"></div>`;
     const tag = m.cancelled
       ? `<span class="m-tag tag-cancel">キャンセル</span>`
+      : m.locked ? `<span class="m-tag" style="background:#eef2fb;color:#3a56a5;">🔒固定</span>`
       : `<span class="m-tag ${tagClass(m.type)}">${typeLabel(m.type)}</span>`;
+    const amtHtml = (m.locked && !m.cancelled)
+      ? `<input class="m-amt-edit" inputmode="numeric" pattern="[0-9]*" value="${Math.max(0,parseInt(m.lockAmt,10)||0)}" title="金額を直接入力">`
+      : `<span class="m-amt">${yen(r.amounts[m.id]||0)}</span>`;
     el.innerHTML=`
       <div class="m-top">
         <input class="m-name" placeholder="なまえ" value="${esc(m.name)}">
-        <span class="m-amt">${yen(r.amounts[m.id]||0)}</span>
+        ${amtHtml}
         <button class="m-paid ${m.paid?'on':''}" title="回収したらチェック">${m.paid?'✓回収':'回収'}</button>
         <button class="m-del" title="削除">×</button>
       </div>
@@ -584,20 +601,23 @@ function renderMembers(r){
           <option value="">年目—</option>
           ${YEARS.map(y=>`<option value="${y}" ${m.year===y?'selected':''}>${yearLabel(y)}</option>`).join('')}
         </select>
-        <select class="m-type">
+        <select class="m-type" ${m.locked?'disabled':''}>
           <option value="split" ${m.type==='split'?'selected':''}>割り勘</option>
           <option value="fixed" ${m.type==='fixed'?'selected':''}>定額</option>
           <option value="free"  ${m.type==='free' ?'selected':''}>無料</option>
         </select>${extra}
+        <button class="m-lock ${m.locked?'on':''}" title="金額を固定して動かさない">${m.locked?'🔓解除':'🔒固定'}</button>
         <button class="m-cancel ${m.cancelled?'on':''}" title="直前キャンセル">${m.cancelled?'復帰':'欠席'}</button>
         ${tag}
       </div>`;
     el.querySelector('.m-name').addEventListener('input',e=>{ m.name=e.target.value; saveState(); });
     el.querySelector('.m-year').addEventListener('change',e=>{ m.year=e.target.value; saveState(); });
     el.querySelector('.m-type').addEventListener('change',e=>{ m.type=e.target.value; refresh(); });
+    el.querySelector('.m-lock').addEventListener('click',()=>{ if(!m.locked){ m.locked=true; m.lockAmt=Math.max(0,parseInt(r.amounts[m.id],10)||0); } else { m.locked=false; } refresh(); });
     el.querySelector('.m-cancel').addEventListener('click',()=>{ m.cancelled=!m.cancelled; if(m.cancelled) m.paid=false; refresh(); });
     el.querySelector('.m-paid').addEventListener('click',()=>{ m.paid=!m.paid; refresh(); });
     el.querySelector('.m-del').addEventListener('click',()=>{ state.members=state.members.filter(x=>x.id!==m.id); refresh(); });
+    const ae=el.querySelector('.m-amt-edit'); if(ae) ae.addEventListener('input',e=>{ m.lockAmt=e.target.value; refreshResultOnly(); });
     const wf=el.querySelector('.mWeight'); if(wf) wf.addEventListener('input',e=>{ m.weight=e.target.value; refreshResultOnly(); });
     const ff=el.querySelector('.mFixed'); if(ff) ff.addEventListener('input',e=>{ m.fixed=e.target.value; refreshResultOnly(); });
     box.appendChild(el);
@@ -635,7 +655,7 @@ function renderResult(r){
 }
 function refreshResultOnly(){
   const r=calc();
-  $$('#members .member').forEach((el,i)=>{ const m=state.members[i]; if(m) el.querySelector('.m-amt').textContent=yen(r.amounts[m.id]||0); });
+  $$('#members .member').forEach((el,i)=>{ const m=state.members[i]; if(!m) return; const a=el.querySelector('.m-amt'); if(a) a.textContent=yen(r.amounts[m.id]||0); });
   renderResult(r); saveState();
 }
 function refresh(){ const r=calc(); renderMembers(r); renderResult(r); saveState(); }
@@ -684,6 +704,29 @@ $('#applyTierBtn').addEventListener('click',applyTiers);
 $('#sortYearBtn').addEventListener('click',()=>{
   state.members.sort((a,b)=> YEARS.indexOf(b.year) - YEARS.indexOf(a.year)); // 先輩(index大)を上に、未設定は下
   refresh(); toast('年目順に並べ替えました（上が先輩）');
+});
+
+// ---------- 金額の固定（ロック） ----------
+$('#lockAllBtn').addEventListener('click',()=>{
+  const r=calc(); let n=0;
+  state.members.forEach(m=>{ if(m.cancelled) return; m.locked=true; m.lockAmt=Math.max(0,parseInt(r.amounts[m.id],10)||0); n++; });
+  refresh(); toast(n+'人を今の金額で固定しました（合計を変えても動きません）');
+});
+$('#unlockAllBtn').addEventListener('click',()=>{
+  state.members.forEach(m=>m.locked=false); refresh(); toast('固定を全解除しました');
+});
+
+// ---------- 結果をLINEで送る ----------
+$('#shareResBtn').addEventListener('click',async ()=>{
+  const r=calc();
+  const active=state.members.filter(m=>!m.cancelled);
+  if(!active.length){ toast('メンバーを入力してください'); return; }
+  const title=(currentEvent.title||'飲み会')+' 会費';
+  const lines=active.map(m=>`${m.name||'(名なし)'}：${yen(r.amounts[m.id]||0)}${m.paid?' ✓回収':''}`);
+  let txt=`【${title}】\n`+lines.join('\n')+`\n────\n集金合計 ${yen(r.collect)}`;
+  if(state.showPool) txt += r.pool>=0 ? `／幹事プール ${yen(r.pool)}` : `／不足 ${yen(-r.pool)}`;
+  if(navigator.share){ try{ await navigator.share({title:title, text:txt}); }catch(e){} }
+  else copyText(txt,'会費の明細をコピーしました（LINEに貼り付けてください）');
 });
 
 // ---------- プリセット（若手定額・先輩勾配 / 初期値） ----------
@@ -969,7 +1012,7 @@ async function syncDownload(silent){
       if(!state.tierMap) state.tierMap=defaultTierMap();
       YEARS.forEach(y=>{ if(!state.tierMap[y]) state.tierMap[y]=defaultTierMap()[y]; });
       if(state.showPool===undefined) state.showPool=true;
-      state.members.forEach(m=>{ if(m.cancelled===undefined) m.cancelled=false; if(m.paid===undefined) m.paid=false; });
+      state.members.forEach(m=>{ if(m.cancelled===undefined) m.cancelled=false; if(m.paid===undefined) m.paid=false; if(m.locked===undefined) m.locked=false; if(m.lockAmt===undefined) m.lockAmt=0; });
     }
     if(Array.isArray(p.history)) setHist(p.history);
     $('#total').value=state.total||'';
