@@ -162,6 +162,10 @@ details.help li{margin-bottom:6px;}
 .tag-cancel{background:#e9e5df;color:#8a7c6a;}
 .m-cancel{border:1.5px solid var(--line);background:#fff;color:var(--sub);border-radius:8px;padding:7px 9px;font-size:12.5px;font-weight:700;cursor:pointer;flex:none;}
 .m-cancel.on{background:#fbe9e2;border-color:#f0c4b3;color:var(--warn);}
+.m-paid{border:1.5px solid var(--line);background:#fff;color:var(--sub);border-radius:8px;padding:6px 9px;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap;flex:none;}
+.m-paid.on{background:#e5f2ea;border-color:#bfe0cd;color:var(--good);}
+.member.paid{border-color:#bfe0cd;background:#f4fbf6;}
+.rbox.done .v{color:var(--good);}
 .tool-row{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;}
 .tool-row button{border:1.5px solid var(--line);background:#fff;color:var(--brand);border-radius:20px;padding:8px 12px;font-size:12.5px;font-weight:700;cursor:pointer;}
 .tool-row button:active{background:var(--chip);}
@@ -293,6 +297,9 @@ details.help li{margin-bottom:6px;}
         <button data-unit="1">なし</button>
       </div>
     </div>
+    <div class="opt-row">
+      <label class="switch"><input type="checkbox" id="poolToggle" checked> 幹事プール(余り)を表示する</label>
+    </div>
   </div>
 
   <div class="card">
@@ -359,9 +366,11 @@ details.help li{margin-bottom:6px;}
   <div class="card result">
     <div id="warn"></div>
     <div class="rgrid">
+      <div class="rbox done" id="rCollectedBox"><div class="k">回収ずみ</div><div class="v" id="rCollected">¥0</div></div>
       <div class="rbox"><div class="k">集金合計</div><div class="v" id="rCollect">¥0</div></div>
       <div class="rbox pool" id="rPoolBox"><div class="k">幹事プール(余り)</div><div class="v" id="rPool">¥0</div></div>
     </div>
+    <div class="note" id="rPaidNote"></div>
     <div class="note" id="rNote">合計金額とメンバーを入力してください。</div>
     <div class="btn-row">
       <button class="btn btn-ghost" id="clearBtn">クリア</button>
@@ -511,13 +520,15 @@ function defaultTierMap(){ return {
   '31-40':{type:'split', weight:3.0}
 }; }
 
-let state = { total:'', unit:1000, members:[], tierMap:defaultTierMap() };
-function mkMember(over={}){ return Object.assign({ id:uid(), name:'', type:'split', weight:1, fixed:1000, year:'', cancelled:false }, over); }
+let state = { total:'', unit:1000, members:[], tierMap:defaultTierMap(), showPool:true };
+function mkMember(over={}){ return Object.assign({ id:uid(), name:'', type:'split', weight:1, fixed:1000, year:'', cancelled:false, paid:false }, over); }
 function saveState(){ try{ localStorage.setItem(LS_STATE, JSON.stringify(state)); }catch(e){} scheduleAutoUpload(); }
 function loadState(){
   try{ const s=JSON.parse(localStorage.getItem(LS_STATE)); if(s&&s.members) state=s; }catch(e){}
   if(!state.tierMap) state.tierMap = defaultTierMap();
   YEARS.forEach(y=>{ if(!state.tierMap[y]) state.tierMap[y]=defaultTierMap()[y]; });
+  if(state.showPool===undefined) state.showPool=true;
+  state.members.forEach(m=>{ if(m.paid===undefined) m.paid=false; if(m.cancelled===undefined) m.cancelled=false; });
   if(!state.members.length) state.members=[ mkMember({name:'先輩A',type:'split',weight:1}), mkMember({name:'後輩B',type:'free',year:'1'}) ];
 }
 function getHist(){ try{ return JSON.parse(localStorage.getItem(LS_HIST))||[]; }catch(e){ return []; } }
@@ -536,15 +547,17 @@ function calc(){
   });
   const remain = total - fixedSum;
   const base = (weightSum>0 && remain>0) ? ceilTo(remain/weightSum, unit) : 0;
-  let collect=0; const amounts={};
+  let collect=0, collected=0, dueCount=0, paidCount=0; const amounts={};
   state.members.forEach(m=>{
     let a=0;
     if(m.cancelled){ amounts[m.id]=0; return; }
     if(m.type==='fixed') a=Math.max(0, parseInt(m.fixed,10)||0);
     else if(m.type==='split') a=ceilTo(base*(Math.max(0,parseFloat(m.weight)||0)), unit);
     amounts[m.id]=a; collect+=a;
+    if(a>0){ dueCount++; if(m.paid){ paidCount++; collected+=a; } }
   });
-  return { total, fixedSum, weightSum, remain, base, collect, count, pool: collect-total, amounts };
+  return { total, fixedSum, weightSum, remain, base, collect, count, pool: collect-total,
+    collected, remaining: collect-collected, dueCount, paidCount, amounts };
 }
 const typeLabel=t=>t==='free'?'無料':t==='fixed'?'定額':'割り勘';
 const tagClass=t=>t==='free'?'tag-free':t==='fixed'?'tag-fixed':'tag-split';
@@ -552,7 +565,7 @@ const tagClass=t=>t==='free'?'tag-free':t==='fixed'?'tag-fixed':'tag-split';
 function renderMembers(r){
   const box=$('#members'); box.innerHTML='';
   state.members.forEach(m=>{
-    const el=document.createElement('div'); el.className='member'+(m.cancelled?' cancelled':'');
+    const el=document.createElement('div'); el.className='member'+(m.cancelled?' cancelled':'')+(m.paid&&!m.cancelled?' paid':'');
     let extra='';
     if(m.type==='fixed') extra=`<div class="m-extra">¥<input type="number" inputmode="numeric" class="mFixed" value="${m.fixed}"></div>`;
     else if(m.type==='split') extra=`<div class="m-extra">倍率<input type="number" inputmode="decimal" step="0.5" class="mWeight" value="${m.weight}"></div>`;
@@ -563,6 +576,7 @@ function renderMembers(r){
       <div class="m-top">
         <input class="m-name" placeholder="なまえ" value="${esc(m.name)}">
         <span class="m-amt">${yen(r.amounts[m.id]||0)}</span>
+        <button class="m-paid ${m.paid?'on':''}" title="回収したらチェック">${m.paid?'✓回収':'回収'}</button>
         <button class="m-del" title="削除">×</button>
       </div>
       <div class="m-bottom">
@@ -581,7 +595,8 @@ function renderMembers(r){
     el.querySelector('.m-name').addEventListener('input',e=>{ m.name=e.target.value; saveState(); });
     el.querySelector('.m-year').addEventListener('change',e=>{ m.year=e.target.value; saveState(); });
     el.querySelector('.m-type').addEventListener('change',e=>{ m.type=e.target.value; refresh(); });
-    el.querySelector('.m-cancel').addEventListener('click',()=>{ m.cancelled=!m.cancelled; refresh(); });
+    el.querySelector('.m-cancel').addEventListener('click',()=>{ m.cancelled=!m.cancelled; if(m.cancelled) m.paid=false; refresh(); });
+    el.querySelector('.m-paid').addEventListener('click',()=>{ m.paid=!m.paid; refresh(); });
     el.querySelector('.m-del').addEventListener('click',()=>{ state.members=state.members.filter(x=>x.id!==m.id); refresh(); });
     const wf=el.querySelector('.mWeight'); if(wf) wf.addEventListener('input',e=>{ m.weight=e.target.value; refreshResultOnly(); });
     const ff=el.querySelector('.mFixed'); if(ff) ff.addEventListener('input',e=>{ m.fixed=e.target.value; refreshResultOnly(); });
@@ -593,6 +608,18 @@ function renderResult(r){
   $('#rPool').textContent=yen(Math.abs(r.pool));
   const pb=$('#rPoolBox'); pb.classList.toggle('short', r.pool<0);
   pb.querySelector('.k').textContent = r.pool<0 ? '不足額' : '幹事プール(余り)';
+  pb.style.display = state.showPool ? '' : 'none';
+  // 回収の進捗
+  $('#rCollected').textContent=yen(r.collected);
+  const cb=$('#rCollectedBox'); cb.style.display = r.dueCount>0 ? '' : 'none';
+  cb.classList.toggle('done', r.dueCount>0 && r.paidCount>=r.dueCount);
+  let pn='';
+  if(r.dueCount>0){
+    pn = (r.paidCount>=r.dueCount)
+      ? `✅ 全員回収ずみ（${r.paidCount}/${r.dueCount}人）`
+      : `回収 ${r.paidCount}/${r.dueCount}人・未回収 ${yen(r.remaining)}`;
+  }
+  $('#rPaidNote').textContent=pn;
   let note='';
   if(r.total<=0) note='合計金額を入力してください。';
   else{
@@ -724,6 +751,7 @@ $$('#unitSeg button').forEach(b=>b.addEventListener('click',()=>{
   $$('#unitSeg button').forEach(x=>x.classList.remove('on')); b.classList.add('on');
   state.unit=parseInt(b.dataset.unit,10); refreshResultOnly();
 }));
+$('#poolToggle').addEventListener('change',e=>{ state.showPool=e.target.checked; refreshResultOnly(); });
 $('#addBtn').addEventListener('click',()=>{ state.members.push(mkMember({name:''})); refresh(); focusLastMember(); });
 $$('.quick button').forEach(b=>b.addEventListener('click',()=>{
   const q=b.dataset.quick; let m;
@@ -940,11 +968,13 @@ async function syncDownload(silent){
       state=p.state;
       if(!state.tierMap) state.tierMap=defaultTierMap();
       YEARS.forEach(y=>{ if(!state.tierMap[y]) state.tierMap[y]=defaultTierMap()[y]; });
-      state.members.forEach(m=>{ if(m.cancelled===undefined) m.cancelled=false; });
+      if(state.showPool===undefined) state.showPool=true;
+      state.members.forEach(m=>{ if(m.cancelled===undefined) m.cancelled=false; if(m.paid===undefined) m.paid=false; });
     }
     if(Array.isArray(p.history)) setHist(p.history);
     $('#total').value=state.total||'';
     $$('#unitSeg button').forEach(x=>x.classList.toggle('on', parseInt(x.dataset.unit,10)===state.unit));
+    $('#poolToggle').checked = state.showPool!==false;
     renderTierMap(); refresh(); renderHist();
     if(!silent) toast('クラウドから取得しました');
     const st=$('#syncStat'); if(st) st.textContent='最終取得：'+new Date().toLocaleString('ja-JP');
@@ -1056,6 +1086,7 @@ $('#copyCodeBtn').addEventListener('click',()=>copyText(GAS_CODE,'コードを�
 loadState();
 $('#total').value=state.total||'';
 $$('#unitSeg button').forEach(x=>x.classList.toggle('on', parseInt(x.dataset.unit,10)===state.unit));
+$('#poolToggle').checked = state.showPool!==false;
 renderTierMap();
 refresh();
 
